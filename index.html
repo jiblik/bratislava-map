@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>מפה אינטראקטיבית - מדריך ברטיסלבה</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;700&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Heebo', 'Segoe UI', sans-serif;
+    background: #f8f7f4;
+  }
+
+  #map {
+    width: 100%;
+    height: 100vh;
+    z-index: 1;
+  }
+
+  /* Header bar */
+  .header-bar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 1000;
+    background: linear-gradient(135deg, #1a3a5c 0%, #2a5a8c 100%);
+    color: white;
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+    direction: rtl;
+  }
+
+  .header-bar h1 {
+    font-size: 18px;
+    font-weight: 700;
+  }
+
+  .header-bar .subtitle {
+    font-size: 12px;
+    opacity: 0.8;
+    font-weight: 300;
+  }
+
+  .header-bar .count {
+    background: #c8a45a;
+    color: #1a3a5c;
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 13px;
+    font-weight: 700;
+  }
+
+  /* Legend panel */
+  .legend-toggle {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    z-index: 1000;
+    background: #1a3a5c;
+    color: white;
+    border: none;
+    padding: 12px 20px;
+    border-radius: 30px;
+    cursor: pointer;
+    font-family: 'Heebo', sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+    transition: all 0.3s;
+  }
+
+  .legend-toggle:hover {
+    background: #2a5a8c;
+    transform: translateY(-2px);
+  }
+
+  .legend-panel {
+    position: fixed;
+    bottom: 70px;
+    right: 20px;
+    z-index: 1000;
+    background: white;
+    border-radius: 16px;
+    padding: 20px;
+    box-shadow: 0 8px 30px rgba(0,0,0,0.2);
+    max-height: 70vh;
+    overflow-y: auto;
+    direction: rtl;
+    min-width: 280px;
+    display: none;
+  }
+
+  .legend-panel.open {
+    display: block;
+    animation: slideUp 0.3s ease;
+  }
+
+  @keyframes slideUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .legend-panel h3 {
+    font-size: 16px;
+    color: #1a3a5c;
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid #c8a45a;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    cursor: pointer;
+    border-bottom: 1px solid #f0f0f0;
+    transition: background 0.2s;
+  }
+
+  .legend-item:hover {
+    background: #f8f7f4;
+    padding-right: 8px;
+    border-radius: 8px;
+  }
+
+  .legend-item:last-child {
+    border-bottom: none;
+  }
+
+  .legend-dot {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    border: 2px solid white;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+  }
+
+  .legend-label {
+    font-size: 13px;
+    font-weight: 500;
+    color: #2c2c2c;
+    flex: 1;
+  }
+
+  .legend-count {
+    font-size: 11px;
+    color: #999;
+    background: #f0f0f0;
+    padding: 2px 8px;
+    border-radius: 10px;
+  }
+
+  .legend-item.disabled .legend-label {
+    color: #ccc;
+    text-decoration: line-through;
+  }
+
+  .legend-item.disabled .legend-dot {
+    opacity: 0.3;
+  }
+
+  /* Custom popup */
+  .leaflet-popup-content-wrapper {
+    border-radius: 12px !important;
+    font-family: 'Heebo', sans-serif !important;
+    direction: rtl;
+  }
+
+  .leaflet-popup-content {
+    margin: 12px 16px !important;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .popup-name {
+    font-size: 15px;
+    font-weight: 700;
+    color: #1a3a5c;
+    margin-bottom: 4px;
+  }
+
+  .popup-cat {
+    font-size: 11px;
+    color: #999;
+    margin-bottom: 6px;
+  }
+
+  .popup-desc {
+    color: #555;
+    font-size: 13px;
+  }
+
+  .popup-nav {
+    display: inline-block;
+    margin-top: 8px;
+    background: #4285f4;
+    color: white;
+    padding: 6px 14px;
+    border-radius: 20px;
+    text-decoration: none;
+    font-size: 12px;
+    font-weight: 500;
+  }
+
+  .popup-nav:hover {
+    background: #3367d6;
+  }
+
+  /* Custom markers */
+  .custom-marker {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 3px solid white;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    color: white;
+    font-weight: bold;
+    text-align: center;
+    line-height: 32px;
+  }
+
+  /* Mobile responsive */
+  @media (max-width: 600px) {
+    .header-bar h1 { font-size: 15px; }
+    .legend-panel { right: 10px; left: 10px; min-width: unset; }
+    .legend-toggle { right: 10px; bottom: 15px; padding: 10px 16px; font-size: 13px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header-bar">
+  <div>
+    <h1>מפה אינטראקטיבית - מדריך ברטיסלבה</h1>
+    <div class="subtitle">כל המקומות מהמדריך המלא לברטיסלבה והסביבה</div>
+  </div>
+  <div class="count" id="placeCount">96 מקומות</div>
+</div>
+
+<!-- Map -->
+<div id="map" style="margin-top: 50px; height: calc(100vh - 50px);"></div>
+
+<!-- Legend Toggle -->
+<button class="legend-toggle" onclick="toggleLegend()">📋 מקרא</button>
+
+<!-- Legend Panel -->
+<div class="legend-panel" id="legendPanel">
+  <h3>מקרא - קטגוריות</h3>
+  <div id="legendItems"></div>
+</div>
+
+<script>
+// ==================== DATA ====================
+const categories = {
+  "hotels": {
+    name: "🏨 מלונות",
+    color: "#4186f0",
+    emoji: "🏨",
+    places: [
+      {name: "Grand Hotel River Park ★★★★★", lat: 48.1400, lng: 17.1200, desc: "מלון היוקרה המוביל על גדת הדנובה"},
+      {name: "LOFT Hotel Bratislava ★★★★", lat: 48.1520, lng: 17.1290, desc: "מלון בוטיק מעוצב, אווירה צעירה"},
+      {name: "Radisson Blu Carlton ★★★★★", lat: 48.1420, lng: 17.1090, desc: "בכיכר הראשית Hviezdoslavovo"},
+      {name: "Marrol's Boutique Hotel ★★★★★", lat: 48.1430, lng: 17.1120, desc: "מלון בוטיק אלגנטי, 54 חדרים"},
+      {name: "Hotel Devín ★★★★", lat: 48.1410, lng: 17.1020, desc: "מלון קלאסי על גדת הדנובה"},
+      {name: "Sheraton Bratislava ★★★★★", lat: 48.1390, lng: 17.1210, desc: "בפרויקט Eurovea על הדנובה"},
+      {name: "Hotel Arcadia ★★★★★", lat: 48.1445, lng: 17.1080, desc: "בוטיק ברחוב Františkánska"},
+      {name: "Aplend City Michalská ★★★", lat: 48.1450, lng: 17.1070, desc: "דירות נוחות ברחוב מיכלסקה"},
+      {name: "DoubleTree by Hilton ★★★★", lat: 48.1560, lng: 17.1350, desc: "מלון חדש ומודרני ליד Eurovea"},
+      {name: "Hostel Blues ★★", lat: 48.1480, lng: 17.1130, desc: "ההוסטל המוערך ביותר בברטיסלבה"}
+    ]
+  },
+  "kids": {
+    name: "👨‍👩‍👧 בתי קפה לילדים",
+    color: "#14b8a6",
+    emoji: "👶",
+    places: [
+      {name: "Mint Pradiareň", lat: 48.1530, lng: 17.1240, desc: "פינת ילדים עם טרמפולינה ומגלשה"},
+      {name: "Monsters' Cafe Petržalka", lat: 48.1200, lng: 17.1100, desc: "פינת ילדים, מרפסת, ימי הולדת"},
+      {name: "INSIDE Restaurant", lat: 48.1350, lng: 17.1250, desc: "תפריט ילדים, אנימטור"},
+      {name: "Enjoy Bistro Staré Mesto", lat: 48.1443, lng: 17.1066, desc: "ארוחות בוקר, פינת ילדים"},
+      {name: "Karolínka Cafe", lat: 48.1180, lng: 17.1050, desc: "בית קפה משפחתי, מגרש משחקים"},
+      {name: "Little Ameli – Miloslavov", lat: 48.0950, lng: 17.1500, desc: "בית קפה מעוצב, אזור משחקים"}
+    ]
+  },
+  "animals": {
+    name: "🐱 בתי קפה עם חיות",
+    color: "#ff6b9d",
+    emoji: "🐱",
+    places: [
+      {name: "Mačka Cafe (חתולים)", lat: 48.1430, lng: 17.1010, desc: "בית קפה חתולים ליד הטירה"},
+      {name: "Bite & Byte (אלפקות)", lat: 48.1370, lng: 17.1300, desc: "חוויה עם אלפקות, 19.90€ כולל ארוחת בוקר"}
+    ]
+  },
+  "intl": {
+    name: "🍝 מסעדות בינלאומיות",
+    color: "#ff9800",
+    emoji: "🍝",
+    places: [
+      {name: "OGGI Pizza 🇮🇹", lat: 48.1530, lng: 17.1160, desc: "פיצה מעולה, נסו Hot Honey!"},
+      {name: "Da Alfonso 🇮🇹", lat: 48.1470, lng: 17.1140, desc: "פיצה טעימה, ארנצ'יני מומלצים"},
+      {name: "Mezcalli 🇲🇽", lat: 48.1459, lng: 17.1082, desc: "עיצוב מרשים, גוואקמולה מצוינת"},
+      {name: "Batoni 🇬🇪", lat: 48.1680, lng: 17.0950, desc: "מטבח גיאורגי, חצ'פורי מצוין"},
+      {name: "U Taliana 🇮🇹", lat: 48.1440, lng: 17.1070, desc: "בית קפה נעים, מרפסת יפה"},
+      {name: "Soho Bistro 🍜", lat: 48.1441, lng: 17.1119, desc: "אוכל אסייתי טעים"}
+    ]
+  },
+  "slovak": {
+    name: "🍖 מסעדות סלובקיות",
+    color: "#e53935",
+    emoji: "🍖",
+    places: [
+      {name: "Flagship 🏆", lat: 48.1461, lng: 17.1103, desc: "אוכל סלובקי אותנטי, בירה מהחבית"},
+      {name: "Zylinder", lat: 48.1419, lng: 17.1078, desc: "מטבח סלובקי, קייזרשמרן"},
+      {name: "Leberfinger", lat: 48.1400, lng: 17.1050, desc: "אווז וברווז כל השנה"},
+      {name: "Mestiansky Pivovar", lat: 48.1470, lng: 17.1140, desc: "מבשלת בירה, מטבח סלובקי"},
+      {name: "Hostinec U Deda", lat: 48.1450, lng: 17.1090, desc: "מסעדה-מוזיאון אותנטי"},
+      {name: "KAMZÍK Restaurant", lat: 48.1440, lng: 17.1060, desc: "מנות סלובקיות גדולות"}
+    ]
+  },
+  "fine": {
+    name: "🥩 Fine Dining ויוקרה",
+    color: "#9c27b0",
+    emoji: "🥩",
+    places: [
+      {name: "Meat Meet", lat: 48.1450, lng: 17.1100, desc: "סטייקים מעולים מכל העולם"},
+      {name: "CarneValle", lat: 48.1430, lng: 17.1080, desc: "סטייקים מצוינים, גם טונה"},
+      {name: "Rio Grande", lat: 48.1420, lng: 17.1090, desc: "אווירה נעימה, סטייקים ותמנונים"},
+      {name: "ECK Devín", lat: 48.1740, lng: 16.9790, desc: "מסעדת יוקרה ברמת מישלן"},
+      {name: "Kastieľ Pálfy ARTE", lat: 48.1510, lng: 17.0650, desc: "מטבח מעודן בטירה היסטורית"},
+      {name: "ALBRECHT", lat: 48.1500, lng: 17.0980, desc: "מסעדת יוקרה על גבעה"}
+    ]
+  },
+  "cafes": {
+    name: "☕ קפה ומאפים",
+    color: "#795548",
+    emoji: "☕",
+    places: [
+      {name: "KRUH Bakery", lat: 48.1580, lng: 17.1330, desc: "מאפים מעולים, תמיד תורים!"},
+      {name: "SOREN", lat: 48.1470, lng: 17.1230, desc: "מאפייה-בית קפה מעניין"},
+      {name: "OST BLOCK", lat: 48.1510, lng: 17.1080, desc: "קפה, בר, אווירה תת-תרבותית"},
+      {name: "Piana Vyshnia", lat: 48.1435, lng: 17.1075, desc: "ליקר דובדבנים מפורסם"}
+    ]
+  },
+  "top20": {
+    name: "⭐ אטרקציות מובילות",
+    color: "#ffc107",
+    emoji: "⭐",
+    places: [
+      {name: "1. טירת ברטיסלבה", lat: 48.1421, lng: 17.0997, desc: "הסמל של העיר, מוזיאון ונוף פנורמי"},
+      {name: "2. העיר העתיקה", lat: 48.1440, lng: 17.1080, desc: "רחובות מרוצפים, בארוק ורוקוקו"},
+      {name: "3. שער מיכאל", lat: 48.1457, lng: 17.1068, desc: "השער היחיד ששרד, תצפית 51 מ'"},
+      {name: "4. קתדרלת סנט מרטין", lat: 48.1423, lng: 17.1048, desc: "מקום הכתרה של מלכים הונגריים"},
+      {name: "5. גשר UFO", lat: 48.1392, lng: 17.1046, desc: "תצפית 85 מ', נוף 360°"},
+      {name: "6. הכיכר הראשית", lat: 48.1437, lng: 17.1089, desc: "ליבה של העיר העתיקה"},
+      {name: "7. טיילת Eurovea", lat: 48.1380, lng: 17.1210, desc: "טיילת מודרנית על הדנובה"},
+      {name: "8. ארמון הנשיא", lat: 48.1491, lng: 17.1077, desc: "ארמון רוקוקו עם גן פתוח"},
+      {name: "9. טירת דווין", lat: 48.1739, lng: 16.9787, desc: "חורבות מעל מפגש הדנובה והמורבה"},
+      {name: "10. פסל Čumil", lat: 48.1437, lng: 17.1097, desc: "הפועל המציץ מפתח הביוב"},
+      {name: "11. הכנסייה הכחולה", lat: 48.1435, lng: 17.1170, desc: "אר-נובו בצבע כחול פסטלי"},
+      {name: "12. אנדרטת סלבין", lat: 48.1530, lng: 17.0970, desc: "אנדרטת מלחמה, נוף פנורמי"},
+      {name: "13. Zuckermandel", lat: 48.1400, lng: 17.1010, desc: "שכונה חדשה צבעונית"},
+      {name: "14. הגשר הישן", lat: 48.1380, lng: 17.1100, desc: "גשר הולכי רגל מחודש"},
+      {name: "15. Sad Janka Kráľa", lat: 48.1350, lng: 17.1080, desc: "מהפארקים העתיקים באירופה"},
+      {name: "16. בית האופרה SND", lat: 48.1370, lng: 17.1200, desc: "אופרה, בלט ותיאטרון"},
+      {name: "17. Danubiana Museum", lat: 48.0490, lng: 17.1890, desc: "אמנות עכשווית על חצי אי"},
+      {name: "18. בית הקברות Ondrejský", lat: 48.1500, lng: 17.1190, desc: "בית קברות עתיק, כמו פארק"},
+      {name: "19. BIBIANA", lat: 48.1430, lng: 17.1100, desc: "מרכז יצירתיות לילדים"},
+      {name: "20. Aurelium", lat: 48.1610, lng: 17.1370, desc: "מוזיאון מדע אינטראקטיבי"}
+    ]
+  },
+  "secrets": {
+    name: "🔑 מקומות סודיים",
+    color: "#607d8b",
+    emoji: "🔑",
+    places: [
+      {name: "חצר Primaciálny palác", lat: 48.1439, lng: 17.1097, desc: "חצר פנימית אלגנטית בארמון ראש העיר"},
+      {name: "חצר Apponiho", lat: 48.1440, lng: 17.1085, desc: "חצר מקסימה, שחמט וטעימות יין"},
+      {name: "Malewill Cafe", lat: 48.1445, lng: 17.1075, desc: "גינה שקטה מוסתרת במרכז העיר"},
+      {name: "Kapitulská, Prepoštská", lat: 48.1425, lng: 17.1040, desc: "רחובות שקטים מרוצפים, מושלם לצילומים"},
+      {name: "Gatto Matto Panská", lat: 48.1423, lng: 17.1075, desc: "חצר מדהימה עם אופנוע צהוב"},
+      {name: "חנות Pischinger", lat: 48.1440, lng: 17.1060, desc: "עוגה וינאית אגדית מהמאה ה-19"}
+    ]
+  },
+  "museums": {
+    name: "🏛️ מוזיאונים",
+    color: "#3f51b5",
+    emoji: "🏛️",
+    places: [
+      {name: "מוזיאון ההיסטוריה – טירה", lat: 48.1421, lng: 17.0997, desc: "המוזיאון ההיסטורי הלאומי"},
+      {name: "מוזיאון הטבע SNM", lat: 48.1430, lng: 17.1160, desc: "דינוזאורים, ממותות, ג'ירפות"},
+      {name: "Danubiana Art Museum", lat: 48.0490, lng: 17.1890, desc: "אמנות עכשווית על חצי אי"},
+      {name: "גלריית Nedbalka", lat: 48.1430, lng: 17.1080, desc: "אמנות סלובקית מהמאה ה-19"},
+      {name: "SNG – הגלריה הלאומית", lat: 48.1400, lng: 17.1100, desc: "גלריה לאומית על הדנובה"},
+      {name: "מוזיאון התחבורה", lat: 48.1580, lng: 17.1360, desc: "רכבות ומכוניות היסטוריות"},
+      {name: "Aurelium", lat: 48.1610, lng: 17.1370, desc: "מדע אינטראקטיבי, מופע לייזר"},
+      {name: "MULTIUM – אשליות", lat: 48.1450, lng: 17.1100, desc: "חדרים עם אשליות אופטיות"},
+      {name: "BIBIANA – אמנות לילדים", lat: 48.1430, lng: 17.1100, desc: "תערוכות חינוכיות מתחלפות"},
+      {name: "מוזיאון התרבות היהודית", lat: 48.1420, lng: 17.1050, desc: "היסטוריה של יהודי סלובקיה"}
+    ]
+  },
+  "hiking": {
+    name: "🥾 הייקינג וטבע",
+    color: "#4caf50",
+    emoji: "🥾",
+    places: [
+      {name: "Hrad Pajštún", lat: 48.2530, lng: 17.0670, desc: "חורבות טירה, 30 ק\"מ, קל"},
+      {name: "Studnička – Kamzík", lat: 48.1680, lng: 17.0900, desc: "יער עירוני בתוך ברטיסלבה"},
+      {name: "Smolenice Castle", lat: 48.5090, lng: 17.4310, desc: "טירה רומנטית, 50 ק\"מ"},
+      {name: "Štrbské Pleso", lat: 49.1190, lng: 20.0650, desc: "אגם הרים מרהיב בטאטרות"},
+      {name: "Lomnický Štít", lat: 49.1953, lng: 20.2131, desc: "הפסגה הנגישה הגבוהה בטאטרות"},
+      {name: "Bachledka – צמרות עצים", lat: 49.2790, lng: 20.3440, desc: "גשרים בגובה 30-40 מ'"},
+      {name: "Hrebienok", lat: 49.1580, lng: 20.1570, desc: "מפלי מים ושרפים"},
+      {name: "Jánošíkove Diery", lat: 49.2570, lng: 18.7690, desc: "קניון עם מפלים וסולמות"},
+      {name: "Jasná – Chopok", lat: 48.9410, lng: 19.5860, desc: "טאטרות נמוכות, רכבלים"},
+      {name: "Šúľovské Skaly", lat: 49.1300, lng: 18.5830, desc: "סלעים מרשימים, נוף דרמטי"}
+    ]
+  },
+  "daytrips": {
+    name: "🚗 טיולי יום",
+    color: "#78909c",
+    emoji: "🚗",
+    places: [
+      {name: "Semmering 🇦🇹", lat: 47.6370, lng: 15.8280, desc: "סקי/אופניים, מורשת אונסק\"ו"},
+      {name: "Hohe Wand 🇦🇹", lat: 47.8270, lng: 16.0430, desc: "שמורת טבע, גן חיות, Sky Walk"},
+      {name: "Schneeberg 🇦🇹", lat: 47.7670, lng: 15.8070, desc: "2,076 מ', רכבת סלמנדרה"},
+      {name: "Rax 🇦🇹", lat: 47.7100, lng: 15.7400, desc: "הרכבל הראשון באוסטריה"},
+      {name: "Johannesbachklamm 🇦🇹", lat: 47.7920, lng: 16.0730, desc: "קניון יפה, כניסה חינם"},
+      {name: "Myrafälle 🇦🇹", lat: 47.8690, lng: 16.1100, desc: "מפלי מים וקניון"},
+      {name: "Rábaquelle Győr 🇭🇺", lat: 47.6830, lng: 17.6240, desc: "אקוופארק + פארק תרמי"},
+      {name: "Vienna 🇦🇹", lat: 48.2082, lng: 16.3738, desc: "שעה נסיעה! ארמונות ומוזיאונים"},
+      {name: "Budapest 🇭🇺", lat: 47.4979, lng: 19.0402, desc: "אמבטיות תרמיות, ארמון בודה"},
+      {name: "Bojnice Castle 🇸🇰", lat: 48.7790, lng: 18.5770, desc: "מהטירות היפות באירופה"}
+    ]
+  }
+};
+
+// ==================== MAP INIT ====================
+const map = L.map('map', {
+  center: [48.145, 17.107],
+  zoom: 14,
+  zoomControl: true
+});
+
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '&copy; OpenStreetMap | מדריך ברטיסלבה',
+  maxZoom: 19
+}).addTo(map);
+
+// ==================== ADD MARKERS ====================
+const layerGroups = {};
+let totalPlaces = 0;
+
+function createMarkerIcon(color, emoji) {
+  return L.divIcon({
+    className: 'custom-marker-wrapper',
+    html: `<div class="custom-marker" style="background: ${color};">${emoji}</div>`,
+    iconSize: [32, 32],
+    iconAnchor: [16, 16],
+    popupAnchor: [0, -20]
+  });
+}
+
+Object.keys(categories).forEach(catKey => {
+  const cat = categories[catKey];
+  const group = L.layerGroup();
+
+  cat.places.forEach(place => {
+    const icon = createMarkerIcon(cat.color, cat.emoji);
+    const gmapsUrl = `https://www.google.com/maps/search/?api=1&query=${place.lat},${place.lng}`;
+
+    const popup = `
+      <div class="popup-name">${place.name}</div>
+      <div class="popup-cat">${cat.name}</div>
+      <div class="popup-desc">${place.desc}</div>
+      <a href="${gmapsUrl}" target="_blank" class="popup-nav">🧭 ניווט ב-Google Maps</a>
+    `;
+
+    L.marker([place.lat, place.lng], { icon })
+      .bindPopup(popup, { maxWidth: 280 })
+      .addTo(group);
+
+    totalPlaces++;
+  });
+
+  group.addTo(map);
+  layerGroups[catKey] = { group, visible: true };
+});
+
+document.getElementById('placeCount').textContent = totalPlaces + ' מקומות';
+
+// ==================== LEGEND ====================
+const legendContainer = document.getElementById('legendItems');
+
+Object.keys(categories).forEach(catKey => {
+  const cat = categories[catKey];
+  const count = cat.places.length;
+
+  const item = document.createElement('div');
+  item.className = 'legend-item';
+  item.dataset.key = catKey;
+  item.innerHTML = `
+    <div class="legend-dot" style="background: ${cat.color}"></div>
+    <div class="legend-label">${cat.name}</div>
+    <div class="legend-count">${count}</div>
+  `;
+
+  item.addEventListener('click', () => {
+    const state = layerGroups[catKey];
+    if (state.visible) {
+      map.removeLayer(state.group);
+      state.visible = false;
+      item.classList.add('disabled');
+    } else {
+      state.group.addTo(map);
+      state.visible = true;
+      item.classList.remove('disabled');
+    }
+  });
+
+  legendContainer.appendChild(item);
+});
+
+function toggleLegend() {
+  const panel = document.getElementById('legendPanel');
+  panel.classList.toggle('open');
+}
+
+// Fit map to Bratislava by default
+map.setView([48.145, 17.107], 14);
+</script>
+
+</body>
+</html>
